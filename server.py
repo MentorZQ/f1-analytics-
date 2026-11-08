@@ -47,7 +47,7 @@ from pathlib import Path
 
 import anthropic
 from fastapi.responses import JSONResponse
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -237,9 +237,19 @@ def health():
     return JSONResponse({"status": "ok" if ok else "degraded", "snapshots": snapshots}, status_code=200 if ok else 503)
 
 
+def free_questions_left(ip: str) -> int | None:
+    """How many free questions this visitor can still ask today, or None when the server has no key to give them with."""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return None
+    return min(quotas.free_per_ip.remaining(ip), quotas.free_total.remaining("all"))
+
+
 @app.get("/api/sessions")
-def sessions() -> dict:
+def sessions(request: Request, response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"           # free_remaining is this visitor's, so nothing may cache it for another
     return {
+        "free_remaining": free_questions_left(_client_ip(request)),
+        "free_per_day": quotas.free_per_ip.limit,
         "sessions": [
             {"key": key, "label": SESSION_LABELS.get(key, key)}
             for key in query_module.SESSIONS

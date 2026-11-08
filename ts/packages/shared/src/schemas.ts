@@ -64,6 +64,9 @@ export const QueryRequestSchema = z.object({
 });
 
 export const SessionsResponseSchema = z.object({
+  /** This visitor's free questions left today; null when the server has no key to give them with. */
+  free_remaining: z.number().int().nonnegative().nullable().optional(),
+  free_per_day: z.number().int().positive().optional(),
   sessions: z.array(z.object({ key: z.string(), label: z.string() })),
   examples: z.array(z.object({ session: z.string(), question: z.string() })),
   max_question_chars: z.number().int().positive(),

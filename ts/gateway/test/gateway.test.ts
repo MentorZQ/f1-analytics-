@@ -244,3 +244,42 @@ describe("running behind another service", () => {
     );
   });
 });
+
+describe("the free-question count on /api/sessions", () => {
+  const sessions = {
+    free_remaining: 3,
+    free_per_day: 5,
+    sessions: [{ key: "monza", label: "Monza 2024" }],
+    examples: [],
+    max_question_chars: 500,
+  };
+
+  it("passes the visitor's count through", async () => {
+    app = gatewayWith(vi.fn(async () => reply(200, sessions)));
+    const res = await app.inject({ method: "GET", url: "/api/sessions" });
+    expect(res.json().free_remaining).toBe(3);
+    expect(res.json().free_per_day).toBe(5);
+  });
+
+  it("asks Python about this visitor, not about the gateway", async () => {
+    const fake: FakeFetch = vi.fn(async () => reply(200, sessions));
+    app = gatewayWith(fake, { gatewaySecret: "shared-secret-value" });
+    await app.inject({ method: "GET", url: "/api/sessions", remoteAddress: "7.7.7.7" });
+    const headers = (fake.mock.calls[0]![1] as RequestInit).headers as Record<string, string>;
+    expect(headers["x-visitor-ip"]).toBe("7.7.7.7");
+    expect(headers["x-gateway-secret"]).toBe("shared-secret-value");
+  });
+
+  it("is never cached, because the count belongs to one visitor", async () => {
+    app = gatewayWith(vi.fn(async () => reply(200, sessions)));
+    const res = await app.inject({ method: "GET", url: "/api/sessions" });
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("still works against a Python server that does not send the count yet", async () => {
+    const { free_remaining: _a, free_per_day: _b, ...older } = sessions;
+    app = gatewayWith(vi.fn(async () => reply(200, older)));
+    const res = await app.inject({ method: "GET", url: "/api/sessions" });
+    expect(res.statusCode).toBe(200);
+  });
+});

@@ -5,9 +5,11 @@ import {
   ApiErrorSchema,
   QueryRequestSchema,
   QueryResponseSchema,
+  SessionsResponseSchema,
   chartTitle,
   dataGaps,
   describeSection,
+  freeQuestionsText,
   lapGap,
   sectionBars,
   seconds,
@@ -156,5 +158,35 @@ describe("data-gap badges", () => {
       const parsed = QueryResponseSchema.parse({ ...e, paid_by: "saved" });
       expect(Array.isArray(dataGaps(parsed))).toBe(true);
     }
+  });
+});
+
+describe("free questions line", () => {
+  it("says how many are left of the day's allowance", () => {
+    expect(freeQuestionsText(5, 5)).toBe("5 of 5 free questions left today");
+    expect(freeQuestionsText(3, 5)).toBe("3 of 5 free questions left today");
+    expect(freeQuestionsText(1, 5)).toBe("1 of 5 free question left today");
+  });
+
+  it("says when they are used up, and points at the key", () => {
+    expect(freeQuestionsText(0, 5)).toContain("No free questions left today");
+    expect(freeQuestionsText(0, 5)).toContain("own Anthropic key");
+  });
+
+  it("says nothing when the server has no key to give them with, or the count is unknown", () => {
+    expect(freeQuestionsText(null, 5)).toBeNull();
+    expect(freeQuestionsText(undefined)).toBeNull();
+  });
+
+  it("never claims more than the allowance", () => {
+    expect(freeQuestionsText(7, 5)).toBe("7 free questions left today");
+  });
+
+  it("the session list schema accepts the count, a null count, and a server that predates it", () => {
+    const base = { sessions: [], examples: [], max_question_chars: 500 };
+    expect(SessionsResponseSchema.safeParse({ ...base, free_remaining: 3, free_per_day: 5 }).success).toBe(true);
+    expect(SessionsResponseSchema.safeParse({ ...base, free_remaining: null }).success).toBe(true);
+    expect(SessionsResponseSchema.safeParse(base).success).toBe(true);
+    expect(SessionsResponseSchema.safeParse({ ...base, free_remaining: -1 }).success).toBe(false);
   });
 });

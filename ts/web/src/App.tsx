@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { KEY_ERRORS, dataGaps, type QueryResponse, type SessionsResponse } from "@f1rag/shared";
 import { ask, loadSessions } from "./api.ts";
 import { Chart } from "./Chart.tsx";
+import { FreeQuestions } from "./FreeQuestions.tsx";
 import { getKey, setKey } from "./keyStore.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Sources } from "./Sources.tsx";
@@ -50,11 +51,17 @@ export function App() {
   const [needKey, setNeedKey] = useState(false);
   const [hasKey, setHasKey] = useState(() => getKey() !== null);
   const [keyDraft, setKeyDraft] = useState("");
+  const [freeLeft, setFreeLeft] = useState<number | null>(null);          // the server's count for this visitor, known as soon as the page opens
   const last = useRef<{ question: string; session: string | null } | null>(null);
   const nextId = useRef(0);
 
   useEffect(() => {
-    loadSessions().then(setInfo).catch(() => setLoadFailed(true));
+    loadSessions()
+      .then((loaded) => {
+        setInfo(loaded);
+        setFreeLeft(loaded.free_remaining ?? null);
+      })
+      .catch(() => setLoadFailed(true));
   }, []);
 
   const labels = Object.fromEntries((info?.sessions ?? []).map((s) => [s.key, s.label]));
@@ -70,9 +77,11 @@ export function App() {
     const result = await ask(q, s, getKey());
     if (result.ok) {
       update({ id, question: q, status: "done", data: result.data });
+      if (result.data.free_remaining !== undefined) setFreeLeft(result.data.free_remaining);
       setNeedKey(false);
     } else {
       update({ id, question: q, status: "error", message: result.message });
+      if (result.code === "free_limit_reached" || result.code === "daily_budget_reached") setFreeLeft(0);
       if (KEY_ERRORS.has(result.code)) {
         if (result.code === "invalid_key") {
           setKey(null);
@@ -165,6 +174,7 @@ export function App() {
         <input id="question-input" type="text" maxLength={info?.max_question_chars ?? 500} required placeholder="Where did Norris lose time to Russell at Barcelona?" autoComplete="off" value={question} onChange={(e) => setQuestion(e.target.value)} />
         <button type="submit" disabled={busy}>{busy ? "Working…" : "Ask"}</button>
       </form>
+      <FreeQuestions left={freeLeft} perDay={info?.free_per_day} usingOwnKey={hasKey} />
       {hasKey && (
         <p className="key-status">
           Using your own key.{" "}

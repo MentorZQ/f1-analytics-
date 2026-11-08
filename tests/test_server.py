@@ -495,3 +495,55 @@ def test_the_gateway_secret_never_reaches_a_response_or_a_log(client, monkeypatc
         response = via_gateway(client, "5.5.5.5")
     assert GATEWAY_SECRET not in response.text and GATEWAY_SECRET not in caplog.text
     assert GATEWAY_SECRET not in str(dict(response.headers))
+
+
+# ── the free-question count is shown when the page opens, not only after a question ──
+
+def sessions_for(client, ip=None, headers=None):
+    return client.get("/api/sessions", headers={**({"X-Forwarded-For": ip} if ip else {}), **(headers or {})})
+
+
+def test_the_session_list_says_how_many_free_questions_this_visitor_has_left(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    body = sessions_for(client, ip="31.0.0.1").json()
+    assert body["free_remaining"] == 2 and body["free_per_day"] == 2
+    post(client, ip="31.0.0.1")                                       # a model question uses one
+    assert sessions_for(client, ip="31.0.0.1").json()["free_remaining"] == 1
+    assert sessions_for(client, ip="31.0.0.2").json()["free_remaining"] == 2          # another visitor has their own two
+
+
+def test_a_reopened_page_still_knows_the_free_questions_are_used_up(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    post(client, ip="32.0.0.1")
+    post(client, ip="32.0.0.1")
+    assert sessions_for(client, ip="32.0.0.1").json()["free_remaining"] == 0
+
+
+def test_routed_and_saved_answers_do_not_reduce_the_count(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    post(client, LOOKUP, ip="33.0.0.1")
+    assert sessions_for(client, ip="33.0.0.1").json()["free_remaining"] == 2
+
+
+def test_the_count_is_none_when_the_server_has_no_key_to_give(client, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert sessions_for(client).json()["free_remaining"] is None
+
+
+def test_the_daily_total_caps_what_one_visitor_is_told(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    for ip in ("34.0.0.1", "34.0.0.2", "34.0.0.3"):                   # the daily total is 3
+        post(client, ip=ip)
+    assert sessions_for(client, ip="34.0.0.9").json()["free_remaining"] == 0
+
+
+def test_the_count_is_never_cached_because_it_belongs_to_one_visitor(client):
+    assert sessions_for(client).headers["cache-control"] == "no-store"
+
+
+def test_behind_the_gateway_the_count_is_the_address_it_sends(client, monkeypatch):
+    monkeypatch.setenv("GATEWAY_SECRET", GATEWAY_SECRET)
+    via_gateway(client, "35.0.0.1")
+    headers = {"X-Gateway-Secret": GATEWAY_SECRET, "X-Visitor-IP": "35.0.0.1"}
+    assert sessions_for(client, headers=headers).json()["free_remaining"] == 1
+    assert sessions_for(client, headers={**headers, "X-Visitor-IP": "35.0.0.2"}).json()["free_remaining"] == 2

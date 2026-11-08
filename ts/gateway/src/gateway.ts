@@ -68,6 +68,21 @@ export function buildGateway(options: GatewayOptions): FastifyInstance {
     }),
   });
 
+  /** Tells Python which visitor this is, so what it says about quotas is about them and not about the gateway. */
+  function visitorHeaders(ip: string): Record<string, string> {
+    const headers: Record<string, string> = {
+      // Overwritten, never appended: Python takes the last entry, so a value the visitor supplied can't be used
+      // to dodge its per-visitor quota.
+      "x-forwarded-for": ip,
+    };
+    if (gatewaySecret) {
+      // Python believes x-visitor-ip only with the matching secret, so its quotas are per visitor, not per gateway.
+      headers["x-gateway-secret"] = gatewaySecret;
+      headers["x-visitor-ip"] = ip;
+    }
+    return headers;
+  }
+
   app.addHook("onSend", async (_req, reply) => {
     // Visitors may type an API key into this page, so it loads only its own files. Same policy as the Python server.
     reply.header(
@@ -104,8 +119,9 @@ export function buildGateway(options: GatewayOptions): FastifyInstance {
       return reply.code(result.status === 200 ? 200 : 503).send({ gateway: "ok", upstream: result.json });
     });
 
-    api.get("/api/sessions", async (_req, reply) => {
-      const result = await upstream("/api/sessions", { method: "GET" });
+    api.get("/api/sessions", async (request, reply) => {
+      reply.header("cache-control", "no-store");                  // the free-question count belongs to this visitor alone
+      const result = await upstream("/api/sessions", { method: "GET", headers: visitorHeaders(request.ip) });
       if (!result) return fail(reply, 502, "upstream_unreachable", "The analysis server is not reachable.");
       const parsed = SessionsResponseSchema.safeParse(result.json);
       if (result.status !== 200 || !parsed.success) {
@@ -130,17 +146,7 @@ export function buildGateway(options: GatewayOptions): FastifyInstance {
           return fail(reply, 401, "invalid_key", "That doesn't look like an Anthropic API key.");
         }
 
-        const headers: Record<string, string> = {
-          "content-type": "application/json",
-          // Overwritten, never appended: Python takes the last entry, so a value the visitor supplied can't be used
-          // to dodge its per-visitor quota.
-          "x-forwarded-for": request.ip,
-        };
-        if (gatewaySecret) {
-          // Python believes x-visitor-ip only with the matching secret, so its quotas are per visitor, not per gateway.
-          headers["x-gateway-secret"] = gatewaySecret;
-          headers["x-visitor-ip"] = request.ip;
-        }
+        const headers: Record<string, string> = { "content-type": "application/json", ...visitorHeaders(request.ip) };
         if (key) headers["x-anthropic-key"] = key;
 
         const result = await upstream("/query", {

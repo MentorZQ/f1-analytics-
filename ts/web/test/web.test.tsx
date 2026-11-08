@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ask } from "../src/api.ts";
 import { Chart } from "../src/Chart.tsx";
+import { FreeQuestions } from "../src/FreeQuestions.tsx";
 import { Markdown } from "../src/Markdown.tsx";
 import { Sources } from "../src/Sources.tsx";
 
@@ -103,5 +104,24 @@ describe("ask()", () => {
   it("falls back to a generic message for an unreadable error body", async () => {
     const r = await ask("q", null, null, vi.fn(async () => new Response("<html>oops</html>", { status: 500 })));
     expect(r).toMatchObject({ ok: false, code: "unknown" });
+  });
+});
+
+
+describe("FreeQuestions", () => {
+  it("shows what is left as soon as the page knows it", () => {
+    expect(renderToStaticMarkup(<FreeQuestions left={3} perDay={5} usingOwnKey={false} />)).toContain("3 of 5 free questions left today");
+  });
+
+  it("shows that they are used up", () => {
+    expect(renderToStaticMarkup(<FreeQuestions left={0} perDay={5} usingOwnKey={false} />)).toContain("No free questions left today");
+  });
+
+  it("shows nothing before the count is known, or when the server has no key to give", () => {
+    expect(renderToStaticMarkup(<FreeQuestions left={null} usingOwnKey={false} />)).toBe("");
+  });
+
+  it("shows nothing once the visitor uses their own key", () => {
+    expect(renderToStaticMarkup(<FreeQuestions left={0} perDay={5} usingOwnKey={true} />)).toBe("");
   });
 });
