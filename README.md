@@ -2,6 +2,8 @@
 
 A retrieval-augmented generation system for analysing F1 qualifying sessions. Ask natural language questions about lap times, sector performance, braking points, and head-to-head driver comparisons — answers are grounded in telemetry data from OpenF1, and where the car data has a gap the system says so instead of guessing.
 
+**Live site: https://f1-rag-gateway.onrender.com** — saved examples are free; one-fact questions (best lap, grid position, who got pole) are answered from the data with no model call; anything else uses your own Anthropic key. It is a TypeScript gateway and React page ([`ts/`](ts/README.md)) in front of the Python pipeline.
+
 **Sessions included (pre-built, no re-ingestion needed). Comparisons between any two drivers are built on demand from a saved session snapshot, so no pair is missing:**
 - Melbourne 2026 Qualifying — 618 chunks
 - Barcelona 2026 Qualifying — 628 chunks
