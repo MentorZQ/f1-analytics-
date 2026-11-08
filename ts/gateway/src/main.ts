@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { listenAddress } from "./config.ts";
 import { buildGateway } from "./gateway.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -14,8 +15,8 @@ const app = buildGateway({
   logger: true,
 });
 
-const port = Number(process.env.PORT ?? 3000);
-app.listen({ port, host: "0.0.0.0" }).catch((error) => {
+const { host, port } = listenAddress(process.env);
+app.listen({ port, host }).catch((error) => {
   app.log.error(error);
   process.exit(1);
 });

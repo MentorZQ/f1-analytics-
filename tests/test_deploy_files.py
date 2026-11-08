@@ -103,3 +103,12 @@ def test_the_gateway_finds_the_frontend_the_build_command_makes():
     main = (ROOT / "ts" / "gateway" / "src" / "main.ts").read_text()
     assert '"../../web/dist"' in main                                # resolved from ts/gateway/src: ts/web/dist, where vite builds
     assert (ROOT / "ts" / "web" / "vite.config.ts").exists()
+
+
+def test_the_gateway_is_public_on_render_but_localhost_only_in_local_development():
+    import json
+    gateway = _env(_blueprint()["f1-rag-gateway"])
+    assert gateway["HOST"]["value"] == "0.0.0.0"
+    scripts = json.loads((ROOT / "ts" / "gateway" / "package.json").read_text())["scripts"]
+    assert scripts["dev"].startswith("HOST=127.0.0.1 ")              # npm run dev:gateway is never reachable from the network
+    assert "HOST=" not in scripts["start"]                           # the production start command leaves it to the platform

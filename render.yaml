@@ -38,6 +38,8 @@ services:
         value: "22"
       - key: UPSTREAM_URL
         value: http://f1-qualifying-rag:8080
+      - key: HOST                      # Render's proxy reaches the gateway on every interface
+        value: 0.0.0.0
       - key: TRUST_PROXY               # one hop: the address Render's proxy saw
         value: "1"
       - key: GATEWAY_SECRET

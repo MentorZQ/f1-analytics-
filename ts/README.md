@@ -39,6 +39,10 @@ npm run dev:web
 
 Settings: `UPSTREAM_URL`, `PORT` (3000), `QUESTIONS_PER_MINUTE` (20), `WEB_DIR`, `TRUST_PROXY=1` behind a host's proxy.
 
+`HOST`: where the gateway listens. On a laptop it defaults to `127.0.0.1`, because the gateway forwards to a Python server that may
+hold a real API key and anyone on the same network could otherwise spend it; `npm run dev:gateway` pins it there. When `PORT` or
+`RENDER` is set (Render sets both) it listens on every interface so the platform's proxy can reach it. Set `HOST` to override either way.
+
 ## Visitor quotas
 
 Python keeps its per-visitor quotas by address. Behind the gateway every request would look like it came from the gateway, so
