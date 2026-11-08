@@ -12,6 +12,7 @@ const app = buildGateway({
   // One hop: the address Render's proxy saw. Never `true`, which would trust an address the visitor wrote.
   trustProxy: process.env.TRUST_PROXY === "1" ? 1 : false,
   gatewaySecret: process.env.GATEWAY_SECRET || undefined,
+  trustCfConnectingIp: process.env.TRUST_CF_CONNECTING_IP === "1",
   logger: true,
 });
 

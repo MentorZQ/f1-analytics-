@@ -547,3 +547,70 @@ def test_behind_the_gateway_the_count_is_the_address_it_sends(client, monkeypatc
     headers = {"X-Gateway-Secret": GATEWAY_SECRET, "X-Visitor-IP": "35.0.0.1"}
     assert sessions_for(client, headers=headers).json()["free_remaining"] == 1
     assert sessions_for(client, headers={**headers, "X-Visitor-IP": "35.0.0.2"}).json()["free_remaining"] == 2
+
+
+def test_a_comparison_that_names_nobody_asks_which_drivers_and_costs_nothing(client, monkeypatch, llm_calls):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    body = client.post("/query", json={"question": "who is better", "session": None}, headers={"X-Forwarded-For": "61.0.0.1"}).json()
+    assert body["paid_by"] == "router" and "Which two drivers" in body["answer"] and body["metrics"]["routed"] == "clarify"
+    assert llm_calls == []
+    assert sessions_for(client, ip="61.0.0.1").json()["free_remaining"] == 2                 # no free question used
+
+
+def test_ham_or_norris_compares_hamilton_and_norris_at_barcelona(client, llm_calls):
+    body = post(client, "barca ham or norris").json()
+    assert body["deltas"]["driver_a"] in {"HAM", "NOR"} and {body["deltas"]["driver_a"], body["deltas"]["driver_b"]} == {"HAM", "NOR"}
+    assert "HAM" in llm_calls[0]["prompt"] and "NOR" in llm_calls[0]["prompt"]
+
+
+# ── Cloudflare's CF-Connecting-IP: one visitor stays one visitor on Render ──
+
+def with_cf(client, ip, cf=None, xff=None):
+    headers = {}
+    if cf is not None:
+        headers["CF-Connecting-IP"] = cf
+    if xff is not None:
+        headers["X-Forwarded-For"] = xff
+    return client.post("/query", json={"question": QUESTION, "session": "barcelona"}, headers=headers)
+
+
+def test_one_visitor_stays_one_visitor_even_when_the_proxy_address_changes(client, monkeypatch):
+    # the live site showed 4, 3, 2, then 4, 4, 4: the last X-Forwarded-For entry (a Cloudflare / Render address) kept changing
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    statuses = [with_cf(client, None, cf="71.0.0.1", xff=f"71.0.0.1, 172.70.0.{i}").status_code for i in range(3)]
+    assert statuses == [200, 200, 429]                                   # the limit is 2, and it held
+
+
+def test_without_the_setting_the_old_behaviour_is_unchanged(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    statuses = [with_cf(client, None, cf="72.0.0.1", xff=f"72.0.0.1, 172.70.1.{i}").status_code for i in range(3)]
+    assert statuses == [200, 200, 200]                                   # each request looked like a new visitor
+
+
+def test_a_missing_cf_connecting_ip_falls_back_to_the_proxy_address(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    assert [with_cf(client, None, xff="73.0.0.1").status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_a_malformed_cf_connecting_ip_falls_back_to_the_proxy_address(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    assert [with_cf(client, None, cf="not-an-ip", xff="73.0.0.2").status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_a_visitor_cannot_choose_their_address_by_sending_x_forwarded_for_when_cloudflare_vouches(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    statuses = [with_cf(client, None, cf="74.0.0.1", xff=f"9.9.9.{i}").status_code for i in range(3)]
+    assert statuses == [200, 200, 429]
+
+
+def test_the_session_list_counts_the_same_visitor_the_question_does(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    with_cf(client, None, cf="75.0.0.1", xff="75.0.0.1, 172.70.2.1")
+    seen = client.get("/api/sessions", headers={"CF-Connecting-IP": "75.0.0.1", "X-Forwarded-For": "75.0.0.1, 172.70.2.99"}).json()
+    assert seen["free_remaining"] == 1

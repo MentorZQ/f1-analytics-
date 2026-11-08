@@ -283,3 +283,56 @@ describe("the free-question count on /api/sessions", () => {
     expect(res.statusCode).toBe(200);
   });
 });
+
+describe("telling visitors apart on Render", () => {
+  const headersOf = (fake: FakeFetch) => (fake.mock.calls[0]![1] as RequestInit).headers as Record<string, string>;
+  const send = (a: ReturnType<typeof gatewayWith>, headers: Record<string, string>) =>
+    a.inject({ method: "POST", url: "/query", payload: { question: "hi" }, remoteAddress: "10.0.0.1", headers });
+
+  it("uses the address Cloudflare vouches for, not the last proxy in X-Forwarded-For", async () => {
+    const fake: FakeFetch = vi.fn(async () => reply(200, goodResponse));
+    app = gatewayWith(fake, { trustProxy: 1, trustCfConnectingIp: true, gatewaySecret: "s" });
+    await send(app, { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.7, 172.70.0.4" });
+    expect(headersOf(fake)["x-visitor-ip"]).toBe("203.0.113.7");
+  });
+
+  it("ignores it unless enabled, so a visitor can't name their own address anywhere else", async () => {
+    const fake: FakeFetch = vi.fn(async () => reply(200, goodResponse));
+    app = gatewayWith(fake, { gatewaySecret: "s" });
+    await send(app, { "cf-connecting-ip": "203.0.113.7" });
+    expect(headersOf(fake)["x-visitor-ip"]).toBe("10.0.0.1");
+  });
+
+  it("falls back to the proxy address when the header is missing or is not an address", async () => {
+    const fake: FakeFetch = vi.fn(async () => reply(200, goodResponse));
+    app = gatewayWith(fake, { trustCfConnectingIp: true, gatewaySecret: "s" });
+    await send(app, { "cf-connecting-ip": "not an ip" });
+    await send(app, {});
+    expect(headersOf(fake)["x-visitor-ip"]).toBe("10.0.0.1");
+    expect(((fake.mock.calls[1]![1] as RequestInit).headers as Record<string, string>)["x-visitor-ip"]).toBe("10.0.0.1");
+  });
+
+  it("rate limits one visitor as one visitor even when the proxy address keeps changing", async () => {
+    const fake: FakeFetch = vi.fn(async () => reply(200, goodResponse));
+    app = gatewayWith(fake, { trustCfConnectingIp: true, questionsPerMinute: 2 });
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await app.inject({
+        method: "POST",
+        url: "/query",
+        payload: { question: "hi" },
+        remoteAddress: `10.0.0.${i + 1}`,
+        headers: { "cf-connecting-ip": "203.0.113.9" },
+      });
+      statuses.push(res.statusCode);
+    }
+    expect(statuses).toEqual([200, 200, 429]);
+  });
+
+  it("sends the visitor's address for the session list too", async () => {
+    const fake: FakeFetch = vi.fn(async () => reply(200, { sessions: [], examples: [], max_question_chars: 500 }));
+    app = gatewayWith(fake, { trustCfConnectingIp: true, gatewaySecret: "s" });
+    await app.inject({ method: "GET", url: "/api/sessions", headers: { "cf-connecting-ip": "203.0.113.5" } });
+    expect(headersOf(fake)["x-visitor-ip"]).toBe("203.0.113.5");
+  });
+});

@@ -308,6 +308,23 @@ _DRIVERS_NEEDED = {
 }
 
 
+# "who is better" and nothing else: it compares two drivers it was not told, so no model can answer it, and asking costs a call
+# that returns an arbitrary list of drivers. The useful reply is the question back.
+_VAGUE_COMPARISON = re.compile(
+    r"^\W*(?:so\s+)?(?:who|which(?:\s+driver)?)(?:\s+is|\s+was|'s)\s+(?:the\s+)?(?:better|worse|faster|quicker|slower)(?:\s+driver)?\W*$",
+    re.I)
+
+CLARIFY_TEXT = ("Which two drivers should I compare? Name them (for example \"Hamilton vs Norris\") and, if you like, the circuit "
+                "(Barcelona, Melbourne or Monza) and I will compare their laps section by section.")
+
+
+def clarification(question: str, named: set[str]) -> Routed | None:
+    """The question back, for a comparison that names nobody. Needs no session and no model."""
+    if named or not question or not _VAGUE_COMPARISON.match(question.strip()):
+        return None
+    return Routed(CLARIFY_TEXT, "clarify", "The question names no drivers, so there is nobody to compare.", [])
+
+
 def route(question: str, ctx: dict, named: set[str]) -> Routed | None:
     """The answer to a one-fact question, or None when the question needs the model."""
     if not question or _NOT_A_LOOKUP.search(question) or _MULTI_PART.search(question):

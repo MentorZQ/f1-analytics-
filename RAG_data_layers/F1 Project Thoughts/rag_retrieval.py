@@ -134,6 +134,21 @@ def normalize_query(question: str) -> str:
     return result
 
 
+# A code in any case is a driver when it is set against a driver's name: "ham vs verstappen", "barca ham or norris", "norris or ham".
+# Both sides must be drivers, so "ham and cheese" or "per lap" are still just words.
+_JOINER = r"(?:vs\.?|versus|v\.?|against|compared\s+(?:to|with)|or|and|&|/|(?:(?:faster|quicker|slower|better|worse)\s+)?than)"
+
+
+def _codes_beside_names(question: str) -> set[str]:
+    names = "|".join(f"(?:{_name_regex(n)})" for n in sorted(_DRIVER_NAMES, key=len, reverse=True))
+    found: set[str] = set()
+    for pattern in (rf"\b([A-Za-z]{{3}})\s*{_JOINER}\s*(?:{names})", rf"(?:{names})\s*{_JOINER}\s*\b([A-Za-z]{{3}})\b"):
+        for m in re.finditer(pattern, question, re.IGNORECASE):
+            if m.group(1).upper() in _CODES:
+                found.add(m.group(1).upper())
+    return found
+
+
 def extract_driver_codes(question: str) -> set[str]:
     """Return the set of 3-letter driver codes mentioned in the question."""
     codes = set()
@@ -148,6 +163,7 @@ def extract_driver_codes(question: str) -> set[str]:
     for a, b in _CODE_VS_CODE.findall(question) + _CAPS_CODE_PAIR.findall(question):
         if a.upper() in _CODES and b.upper() in _CODES:
             codes.update({a.upper(), b.upper()})
+    codes |= _codes_beside_names(question)
     return codes
 
 

@@ -27,6 +27,7 @@ Settings (environment variables):
     OWN_KEY_PER_IP_PER_HOUR  own-key questions per visitor per hour (default: 30)
     TRUST_PROXY           set to 1 behind a host's proxy so visitors are told apart
                           using X-Forwarded-For (default: off)
+    TRUST_CF_CONNECTING_IP  set to 1 on Render: the visitor is the address in CF-Connecting-IP, which Cloudflare sets (default: off)
     GATEWAY_SECRET        shared with the TypeScript gateway: when a request carries it in X-Gateway-Secret,
                           the visitor address in X-Visitor-IP is used for quotas (default: off)
 
@@ -140,6 +141,14 @@ def _client_ip(request: Request) -> str:
                 return str(ipaddress.ip_address(request.headers.get("x-visitor-ip", "").strip()))
             except ValueError:
                 pass
+    if os.environ.get("TRUST_CF_CONNECTING_IP") == "1":
+        # On Render, Cloudflare sets CF-Connecting-IP to the visitor's address on every request to a public service and replaces
+        # any value the caller sent. X-Forwarded-For, by contrast, ends in a Cloudflare or Render address that changes from request
+        # to request, which gave one visitor a fresh free-question count each time.
+        try:
+            return str(ipaddress.ip_address(request.headers.get("cf-connecting-ip", "").strip()))
+        except ValueError:
+            pass
     if os.environ.get("TRUST_PROXY") == "1":
         # The nearest proxy appends the address it saw. Entries further left are
         # supplied by the visitor and could be forged to dodge the quota.

@@ -19,6 +19,8 @@ services:
         value: "8080"
       - key: TRUST_PROXY               # behind Render's proxy: tell visitors apart by the address it appends
         value: "1"
+      - key: TRUST_CF_CONNECTING_IP    # the visitor is the address Cloudflare vouches for, not the last proxy in X-Forwarded-For
+        value: "1"
       - key: GATEWAY_SECRET
         fromService:
           type: web
@@ -41,6 +43,8 @@ services:
       - key: HOST                      # Render's proxy reaches the gateway on every interface
         value: 0.0.0.0
       - key: TRUST_PROXY               # one hop: the address Render's proxy saw
+        value: "1"
+      - key: TRUST_CF_CONNECTING_IP    # the visitor is the address Cloudflare vouches for, not the last proxy in X-Forwarded-For
         value: "1"
       - key: GATEWAY_SECRET
         generateValue: true

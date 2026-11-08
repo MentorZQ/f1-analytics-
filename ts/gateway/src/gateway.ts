@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOptions } from "fastify";
+import { isIP } from "node:net";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import {
@@ -27,6 +28,12 @@ export interface GatewayOptions {
    * which a visitor can supply, so main.ts never uses it.
    */
   trustProxy?: boolean | number;
+  /**
+   * On Render, Cloudflare sets CF-Connecting-IP to the visitor's address and replaces any value the caller sent. The last
+   * X-Forwarded-For entry is a Cloudflare or Render address that changes between requests, so using it gave one visitor a new
+   * identity each time (and a fresh free-question count). Only enable this where Cloudflare is in front.
+   */
+  trustCfConnectingIp?: boolean;
   /** Shared with the Python server (GATEWAY_SECRET). Lets it use the visitor address below for its per-visitor quotas. */
   gatewaySecret?: string;
   logger?: boolean;
@@ -49,6 +56,7 @@ export function buildGateway(options: GatewayOptions): FastifyInstance {
     upstreamTimeoutMs = 120_000,
     trustProxy = false,
     gatewaySecret,
+    trustCfConnectingIp = false,
     logger = false,
   } = options;
 
@@ -60,8 +68,19 @@ export function buildGateway(options: GatewayOptions): FastifyInstance {
   };
   const app = Fastify(serverOptions);
 
+  /** Who the visitor is: the address Cloudflare vouches for when enabled and present, otherwise the proxy-derived address. */
+  function visitorIp(request: FastifyRequest): string {
+    if (trustCfConnectingIp) {
+      const raw = request.headers["cf-connecting-ip"];
+      const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+      if (value && isIP(value)) return value;
+    }
+    return request.ip;
+  }
+
   app.register(rateLimit, {
     global: false,
+    keyGenerator: (request) => visitorIp(request),
     errorResponseBuilder: () => ({
       statusCode: 429,
       detail: { code: "gateway_rate_limited", message: "Too many questions. Try again in a minute." },
@@ -121,7 +140,7 @@ export function buildGateway(options: GatewayOptions): FastifyInstance {
 
     api.get("/api/sessions", async (request, reply) => {
       reply.header("cache-control", "no-store");                  // the free-question count belongs to this visitor alone
-      const result = await upstream("/api/sessions", { method: "GET", headers: visitorHeaders(request.ip) });
+      const result = await upstream("/api/sessions", { method: "GET", headers: visitorHeaders(visitorIp(request)) });
       if (!result) return fail(reply, 502, "upstream_unreachable", "The analysis server is not reachable.");
       const parsed = SessionsResponseSchema.safeParse(result.json);
       if (result.status !== 200 || !parsed.success) {
@@ -146,7 +165,7 @@ export function buildGateway(options: GatewayOptions): FastifyInstance {
           return fail(reply, 401, "invalid_key", "That doesn't look like an Anthropic API key.");
         }
 
-        const headers: Record<string, string> = { "content-type": "application/json", ...visitorHeaders(request.ip) };
+        const headers: Record<string, string> = { "content-type": "application/json", ...visitorHeaders(visitorIp(request)) };
         if (key) headers["x-anthropic-key"] = key;
 
         const result = await upstream("/query", {

@@ -840,13 +840,16 @@ def route_question(question: str, session_key: str | None = None) -> dict | None
         clean, removed = safety.sanitize_question(question)
         session = session_key or detect_session_or_none(clean or "")
         routed = None
-        if clean and not removed and session in SESSIONS:
-            try:
-                ctx = _get_session_context(session)
-            except SessionError:
-                ctx = None
-            if ctx:
-                routed = lookup_router.route(clean, ctx, question_drivers(clean, ctx))
+        if clean and not removed:
+            # A comparison that names nobody needs no session: it is answered with the question back.
+            routed = lookup_router.clarification(clean, question_drivers(clean, None))
+            if routed is None and session in SESSIONS:
+                try:
+                    ctx = _get_session_context(session)
+                except SessionError:
+                    ctx = None
+                if ctx:
+                    routed = lookup_router.route(clean, ctx, question_drivers(clean, ctx))
         tracing.set_attrs(sp, **{"f1.routed": bool(routed), "f1.route": routed.route if routed else "model",
                                  "output.value": routed.answer if routed else "needs the model"})
     return _routed_result(routed, session, time.perf_counter() - t0) if routed else None

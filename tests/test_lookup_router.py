@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from events_and_chunking.lookup_router import matched_intents, route  # noqa: E402
+from events_and_chunking.lookup_router import CLARIFY_TEXT, clarification, matched_intents, route  # noqa: E402
 
 
 def drv(team, pos, stage, times, speed=None):
@@ -188,3 +188,23 @@ def test_position_data_that_does_not_match_is_not_used():
 def test_intent_detection_is_exposed_for_the_evaluation():
     assert matched_intents("where did Gasly qualify") == ["position"]
     assert matched_intents("what was his gap to pole and grid position") == ["position", "gap_to_pole"]
+
+
+# ── a comparison that names nobody gets the question back, with no model call ──
+
+@pytest.mark.parametrize("question", ["who is better", "Who is better?", "who's faster", "so which driver is quicker", "who was the better driver?"])
+def test_a_comparison_that_names_nobody_asks_which_drivers(question):
+    r = clarification(question, set())
+    assert r is not None and r.answer == CLARIFY_TEXT and r.route == "clarify" and r.drivers == []
+
+
+@pytest.mark.parametrize("question,named", [
+    ("who is better, Norris or Piastri", {"NOR", "PIA"}),
+    ("who is better", {"NOR"}),                                       # somebody was named: the normal path decides
+    ("who is better at Monza", set()),                                # more than the bare question: leave it to the model
+    ("who was faster than Norris", set()),
+    ("who is the fastest", set()),                                    # answerable: the pole question
+    ("", set()),
+])
+def test_a_question_that_can_be_answered_is_not_turned_into_a_question_back(question, named):
+    assert clarification(question, named) is None

@@ -112,3 +112,9 @@ def test_the_gateway_is_public_on_render_but_localhost_only_in_local_development
     scripts = json.loads((ROOT / "ts" / "gateway" / "package.json").read_text())["scripts"]
     assert scripts["dev"].startswith("HOST=127.0.0.1 ")              # npm run dev:gateway is never reachable from the network
     assert "HOST=" not in scripts["start"]                           # the production start command leaves it to the platform
+
+
+def test_both_services_identify_the_visitor_by_the_address_cloudflare_vouches_for():
+    services = _blueprint()
+    for name in ("f1-qualifying-rag", "f1-rag-gateway"):
+        assert _env(services[name])["TRUST_CF_CONNECTING_IP"]["value"] == "1", name
