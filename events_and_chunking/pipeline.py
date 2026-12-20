@@ -28,6 +28,17 @@ from .chunk_telemetry import build_telemetry_chunks
 from .detect_events import detect_circuit_events, events_to_summary
 
 
+def apply_data_source(chunks: list, session_info: dict | None) -> None:
+    """The driver and telemetry builders label their chunks "fastf1" (the loader they were first written for). Where the
+    loader reports its own source (OpenF1), use that, so the prompt, which shows each chunk's source, names the real provider.
+    Chunks with another source (openf1 weather, circuit data) are left alone."""
+    data_source = (session_info or {}).get("source")
+    if data_source:
+        for c in chunks:
+            if c.source == "fastf1":
+                c.source = data_source
+
+
 def build_all_chunks(
     fastf1_data:  dict,
     openf1_data:  dict,
@@ -133,6 +144,8 @@ def build_all_chunks(
     else:
         if verbose:
             print(f"  telemetry event chunks  : skipped (no geometry events)")
+
+    apply_data_source(all_chunks, session_info)
 
     if verbose:
         print(f"  {'─'*40}")

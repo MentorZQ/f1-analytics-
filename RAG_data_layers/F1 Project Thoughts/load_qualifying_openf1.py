@@ -460,6 +460,7 @@ def load_qualifying_session_openf1(
         "location": sess.get("location", ""),
         "country": sess.get("country_name", ""),
         "date": str(sess.get("date_start", "")),
+        "source": "openf1",                      # chunks built from this carry it, so the prompt names the real data source
     }
 
     laps = pd.DataFrame(laps_raw)

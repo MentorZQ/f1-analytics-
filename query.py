@@ -521,6 +521,11 @@ def _get_snapshot(session_key: str):
     return load_snapshot(path) if path.exists() else None
 
 
+# Every stored session was ingested from OpenF1. The section builders still label their chunks "fastf1" (the loader they were
+# first written for), and the prompt shows each chunk's source, so the on-demand pair sections are relabelled here.
+DATA_SOURCE = "openf1"
+
+
 @lru_cache(maxsize=512)
 def pair_chunks(session_key: str, a: str, b: str, like_for_like: bool = True) -> tuple[dict, ...]:
     """
@@ -539,7 +544,8 @@ def pair_chunks(session_key: str, a: str, b: str, like_for_like: bool = True) ->
     out = []
     for c in chunks:
         out.append({"chunk_id": c.chunk_id, "text": c.text, "distance": 0.0, "rank": 0,
-                    "metadata": clean_metadata({"chunk_type": c.chunk_type, "source": c.source, **c.metadata})})
+                    "metadata": clean_metadata({"chunk_type": c.chunk_type,
+                                                "source": DATA_SOURCE if c.source == "fastf1" else c.source, **c.metadata})})
     return tuple(out)
 
 
