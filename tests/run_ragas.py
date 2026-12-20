@@ -1,6 +1,9 @@
 """
 run_ragas.py
 ------------
+NOTE: uses the old 18-question set, and the published 0.872 was measured on the previous data build.
+It has not been re-run on the current store (it costs API credits).
+
 Measures RAGAS faithfulness on the eval set.
 
 Faithfulness = fraction of claims in the LLM answer that are supported

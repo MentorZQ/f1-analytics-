@@ -1,6 +1,10 @@
 """
 run_mrr.py
 ----------
+STALE: kept to document how the historical MRR numbers were produced. Do not quote its output.
+The labels in eval_set.py name `head_to_head_event` chunks, which the current store no longer holds (pair sections are
+generated on demand), so every pair question scores 0 and both systems print 0.157.
+
 Computes MRR@6 for two retrieval methods and prints a per-question comparison.
 
 Baseline  : raw cosine search, no h2h-first fetch, no delta reranking
@@ -110,6 +114,7 @@ def baseline_retrieve(col, question: str, n: int = 6) -> list[dict]:
 # ── Run eval ──────────────────────────────────────────────────────────────────
 
 N = 6
+print("WARNING: stale labels (see the top of this file). These scores do not describe the current system.\n")
 print(f"{'#':<4} {'Q':<52} {'BASE':>6} {'CURR':>6}  DELTA")
 print("-" * 80)
 

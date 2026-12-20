@@ -37,6 +37,10 @@ def main() -> None:
 
         query.call_llm = no_model
         result = query.answer_with_sources(args.question, session_key=args.session, model="preview")
+        if "prompt" not in seen:                                    # a one-fact question: answered from the data, no model involved
+            print("No model would be called: this question is answered straight from the data.\n")
+            print(result["answer"])
+            return
         print(f"session: {result['session']}   sources: {len(result['sources'])}   extra call settings: {seen['kwargs'] or 'none'}\n")
         for i, s in enumerate(result["sources"], 1):
             print(f"--- source {i}: {s['chunk_type']} {s.get('section') or ''} {s['drivers']}")

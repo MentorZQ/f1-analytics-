@@ -6,8 +6,10 @@ Tracked metrics for the F1 qualifying RAG system. Updated as improvements are ma
 
 ## Retrieval Quality
 
-### MRR@6
+### MRR@6 (historical: previous data build)
 *Mean Reciprocal Rank of first expected chunk in top-6 results. Run: `python tests/run_mrr.py`*
+
+> **Not reproducible on the current store.** The labels name `head_to_head_event` chunks, which the slim store (commit `8c18892`) no longer holds: pair sections are generated on demand. Running the script now scores 0.157 for the baseline and for the current system alike, because neither can retrieve a chunk that does not exist. The table below is what it measured before that change. The labels were also derived from the reranker's own rule, so the numbers are partly circular. The current retrieval checks are the context experiments further down.
 
 | Variant | MRR@6 | Delta vs baseline |
 |---|---|---|

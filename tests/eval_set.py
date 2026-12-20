@@ -1,6 +1,9 @@
 """
 eval_set.py
 -----------
+STALE: the expected `head_to_head_event` chunks no longer exist in the store (pair sections are generated on demand).
+Still imported by run_ragas.py and run_faithfulness_audit.py, so it stays here; see METRICS.md.
+
 Labeled evaluation set for measuring retrieval quality (MRR@6).
 
 Each entry has:

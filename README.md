@@ -6,6 +6,16 @@ A retrieval-augmented generation system for analysing F1 qualifying sessions. As
 
 **How I verify it:** [two bugs that looked right](docs/debugging-stories.md) — a 0.4 s gain that the lap total proved impossible, and a "fix" I removed after the official sector times showed it was worse.
 
+**Check it yourself (about 2 minutes, no API key, no cost):**
+
+```bash
+git clone https://github.com/MentorZQ/f1-analytics-.git && cd f1-analytics-
+make eval-free      # installs into .venv, runs the 568 tests, then the answer checks over the saved examples
+make preview Q="why did russell beat hamilton at barcelona"   # exactly what the model would be given, with no model call
+```
+
+The tests and previews run on a throwaway copy of the data store. Needs Python 3.11 and `make`.
+
 **Sessions included (pre-built, no re-ingestion needed). Comparisons between any two drivers are built on demand from a saved session snapshot, so no pair is missing:**
 - Melbourne 2026 Qualifying — 618 chunks
 - Barcelona 2026 Qualifying — 628 chunks
@@ -179,9 +189,9 @@ The lap is divided into non-overlapping sections that tile the full track distan
 
 All metrics are tracked in [METRICS.md](METRICS.md). Runners live in `tests/`.
 
-> **Note:** the retrieval and faithfulness numbers below were measured on the previous data build. The MRR labels are regenerated from the current store with the same rule the reranker uses (top-3 time deltas), so MRR is partly circular. An independent evaluation with traced runs is the next step.
+> **Historical numbers.** The MRR and RAGAS figures below were measured on the previous data build and **cannot be reproduced on the current code**. Pair sections used to be stored as `head_to_head_event` chunks; they are now built on demand from saved snapshots, so `tests/run_mrr.py` finds none of the chunks its labels name and scores 0.157 for both systems. The MRR labels were also derived from the same rule the reranker uses (top-3 time deltas), so MRR is partly circular. What is current: the context checks in `evals/run_retrieval_experiment.py` (see [METRICS.md](METRICS.md)) and the manual claim audit.
 
-### Retrieval — MRR@6
+### Retrieval — MRR@6 (historical, previous data build)
 
 Evaluated on an 18-question labeled set covering head-to-head comparisons, single-driver pole questions, and DNQ/Q-miss questions across Barcelona and Melbourne 2026. Expected chunks are the top-3 highest |time_delta_s| sections for each driver pair, derived directly from the stored data.
 
@@ -192,7 +202,7 @@ Evaluated on an 18-question labeled set covering head-to-head comparisons, singl
 
 The baseline completely missed every mid-grid pair (BOR vs LAW, PIA vs NOR) and every single-driver pole question. The h2h-first fetch guarantees those pairs enter the candidate pool; the delta reranking ensures the most diagnostic sections surface first.
 
-### Answer quality — RAGAS Faithfulness
+### Answer quality — RAGAS Faithfulness (historical, previous data build)
 
 Evaluated on the same 18 questions using RAGAS with Claude Haiku as the evaluator.
 
