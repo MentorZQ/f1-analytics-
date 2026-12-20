@@ -233,4 +233,7 @@ tests/ragas_cache.json
 # Phoenix local trace store
 .phoenix/
 
+# Local export of Phoenix data (scripts/phoenix_export.py): can be large and holds full model answers
+phoenix_export/
+
 node_modules/

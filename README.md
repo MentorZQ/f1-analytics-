@@ -6,6 +6,8 @@ A retrieval-augmented generation system for analysing F1 qualifying sessions. As
 
 **How I verify it:** [two bugs that looked right](docs/debugging-stories.md) — a 0.4 s gain that the lap total proved impossible, and a "fix" I removed after the official sector times showed it was worse.
 
+**Evidence:** [three runs compared on 60 independent questions](docs/evidence.md), with the one check that went the wrong way explained.
+
 **Check it yourself (about 2 minutes, no API key, no cost):**
 
 ```bash
